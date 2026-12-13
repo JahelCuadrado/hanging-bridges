@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "hangingbridges",
+  "version": "${version}",
+  "name": "Hanging Bridges",
+  "description": "Hold a wooden shovel to mark both ends of a rope bridge and see a ghost plan of its deck: which slab or block goes in every column so it truly hangs. Reshape it with on-screen buttons, make it as wide as you like, pick its block and send it to Litematica.",
+  "authors": [
+    "Jahel Cuadrado"
+  ],
+  "contact": {
+    "homepage": "https://github.com/JahelCuadrado/hanging-bridges",
+    "sources": "https://github.com/JahelCuadrado/hanging-bridges",
+    "issues": "https://github.com/JahelCuadrado/hanging-bridges/issues"
+  },
+  "license": "MIT",
+  "icon": "assets/hangingbridges/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.einsteinmods.hangingbridges.client.HangingBridgesClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "litematica": ">=0.29.1"
+  },
+  "mixins": [
+    {
+      "config": "hangingbridges.client.mixins.json",
+      "environment": "client"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "hangingbridges-gametest",
+  "version": "0.1.0",
+  "name": "Hanging Bridges GameTests",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": [
+      "com.einsteinmods.hangingbridges.gametest.GhostPlanClientGameTest",
+      "com.einsteinmods.hangingbridges.gametest.BridgeWalkthroughClientGameTest",
+      "com.einsteinmods.hangingbridges.gametest.ShowcaseImageClientGameTest"
+    ]
+  },
+  "depends": {
+    "hangingbridges": "*"
+  }
+}
