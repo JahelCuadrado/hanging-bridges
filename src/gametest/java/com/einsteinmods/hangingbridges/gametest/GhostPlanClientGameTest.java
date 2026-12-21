@@ -3,6 +3,8 @@ package com.einsteinmods.hangingbridges.gametest;
 import com.einsteinmods.hangingbridges.client.DeckMaterials;
 import com.einsteinmods.hangingbridges.client.HangingBridgesClient;
 import com.einsteinmods.hangingbridges.client.PlanRendererTiming;
+import com.einsteinmods.hangingbridges.core.BridgeType;
+import com.einsteinmods.hangingbridges.core.DeckPlan;
 import com.einsteinmods.hangingbridges.core.EndsCheck;
 import java.util.List;
 import java.util.Locale;
@@ -52,10 +54,11 @@ public final class GhostPlanClientGameTest implements FabricClientGameTest {
 
   private static final Logger LOGGER = LoggerFactory.getLogger("hangingbridges-gametest");
 
-  private static PlanRendererTiming.Result timeLargestPlan(int deckWidth) {
-    PlanRendererTiming.Result timing = PlanRendererTiming.measureLargestPlan(deckWidth);
+  private static PlanRendererTiming.Result timeLargestPlan(int deckWidth, BridgeType type) {
+    PlanRendererTiming.Result timing = PlanRendererTiming.measureLargestPlan(deckWidth, type);
     LOGGER.info(
-        "PlanRenderer#render, largest plan, width {}: {} ns/frame, {} B/frame, {} vertices/frame",
+        "PlanRenderer#render, largest plan, {}, width {}: {} ns/frame, {} B/frame, {} vertices/frame",
+        type,
         deckWidth,
         String.format(Locale.ROOT, "%.0f", timing.nanosPerFrame()),
         String.format(Locale.ROOT, "%.2f", timing.bytesPerFrame()),
@@ -89,8 +92,12 @@ public final class GhostPlanClientGameTest implements FabricClientGameTest {
 
   @Override
   public void runTest(ClientGameTestContext context) {
-    PlanRendererTiming.Result narrow = timeLargestPlan(1);
-    PlanRendererTiming.Result wide = timeLargestPlan(WIDE_DECK);
+    if (DemoGifsClientGameTest.recording()) {
+      return;
+    }
+    PlanRendererTiming.Result narrow = timeLargestPlan(1, BridgeType.HANGING);
+    PlanRendererTiming.Result wide = timeLargestPlan(WIDE_DECK, BridgeType.HANGING);
+    timeLargestPlan(1, BridgeType.ARCH);
     if (wide.verticesPerFrame() != narrow.verticesPerFrame()) {
       throw new AssertionError(
           "a wide deck should draw as many lines as a narrow one: "
@@ -125,6 +132,32 @@ public final class GhostPlanClientGameTest implements FabricClientGameTest {
       context.runOnClient(minecraft -> HangingBridgesClient.session().adjustDepth(4));
       context.waitTicks(RENDER_TICKS);
       context.takeScreenshot("hanging-bridges-ghost-plan-deeper");
+
+      context.runOnClient(
+          minecraft -> {
+            HangingBridgesClient.session().setType(BridgeType.HUMPBACK);
+            DeckPlan humpback = HangingBridgesClient.session().plan();
+            if (humpback == null
+                || humpback.type() != BridgeType.HUMPBACK
+                || humpback.jumpCount() != 0) {
+              throw new AssertionError("switching type should plan a walkable humpback");
+            }
+          });
+      context.waitTicks(RENDER_TICKS);
+      context.takeScreenshot("hanging-bridges-ghost-plan-humpback");
+
+      context.runOnClient(
+          minecraft -> {
+            HangingBridgesClient.session().setType(BridgeType.ARCH);
+            DeckPlan arch = HangingBridgesClient.session().plan();
+            if (arch == null || !arch.hasArch() || arch.jumpCount() != 0) {
+              throw new AssertionError("switching type should plan a walkable arch");
+            }
+          });
+      context.waitTicks(RENDER_TICKS);
+      context.takeScreenshot("hanging-bridges-ghost-plan-arch");
+      // The session outlives this test: leave the default type for the others.
+      context.runOnClient(minecraft -> HangingBridgesClient.session().setType(BridgeType.HANGING));
 
       context.runOnClient(
           minecraft -> {

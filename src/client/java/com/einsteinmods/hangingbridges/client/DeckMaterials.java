@@ -6,10 +6,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StairBlock;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -81,17 +83,19 @@ public final class DeckMaterials {
   private static Optional<DeckMaterial> pair(Block slab) {
     Identifier slabId = BuiltInRegistries.BLOCK.getKey(slab);
     String namespace = slabId.getNamespace();
-    return SlabPairing.fullBlockFor(
-            slabId.getPath(),
-            path ->
-                BuiltInRegistries.BLOCK.containsKey(
-                    Identifier.fromNamespaceAndPath(namespace, path)))
-        .map(
-            path ->
-                new DeckMaterial(
-                    slabId,
-                    slab,
-                    BuiltInRegistries.BLOCK.getValue(
-                        Identifier.fromNamespaceAndPath(namespace, path))));
+    Predicate<String> exists =
+        path ->
+            BuiltInRegistries.BLOCK.containsKey(Identifier.fromNamespaceAndPath(namespace, path));
+    @Nullable Block stairs =
+        SlabPairing.stairsFor(slabId.getPath(), exists)
+            .map(path -> blockAt(namespace, path))
+            .filter(block -> block instanceof StairBlock)
+            .orElse(null);
+    return SlabPairing.fullBlockFor(slabId.getPath(), exists)
+        .map(path -> new DeckMaterial(slabId, slab, blockAt(namespace, path), stairs));
+  }
+
+  private static Block blockAt(String namespace, String path) {
+    return BuiltInRegistries.BLOCK.getValue(Identifier.fromNamespaceAndPath(namespace, path));
   }
 }

@@ -7,8 +7,11 @@
   "entrypoints": {
     "fabric-client-gametest": [
       "com.einsteinmods.hangingbridges.gametest.GhostPlanClientGameTest",
+      "com.einsteinmods.hangingbridges.gametest.DemoGifsClientGameTest",
       "com.einsteinmods.hangingbridges.gametest.BridgeWalkthroughClientGameTest",
-      "com.einsteinmods.hangingbridges.gametest.ShowcaseImageClientGameTest"
+      "com.einsteinmods.hangingbridges.gametest.ChecklistClientGameTest",
+      "com.einsteinmods.hangingbridges.gametest.ShowcaseImageClientGameTest",
+      "com.einsteinmods.hangingbridges.gametest.MountainBridgesClientGameTest"
     ]
   },
   "depends": {

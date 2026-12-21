@@ -15,6 +15,7 @@ import java.util.function.Predicate;
  */
 public final class SlabPairing {
   private static final String SLAB_SUFFIX = "_slab";
+  private static final String STAIRS_SUFFIX = "_stairs";
   private static final String[] STEM_SUFFIXES = {"_planks", "", "s", "_block"};
 
   private SlabPairing() {}
@@ -39,5 +40,22 @@ public final class SlabPairing {
       }
     }
     return Optional.empty();
+  }
+
+  /**
+   * The stairs' path for a slab's path: every vanilla slab with stairs of the same material names
+   * them by swapping {@code _slab} for {@code _stairs} (26.3: all but the cut sandstone, cut red
+   * sandstone, smooth stone and petrified oak slabs, which have none).
+   *
+   * @return the stairs' path, or empty when the id does not end in {@code _slab} or no such block
+   *     exists
+   */
+  public static Optional<String> stairsFor(String slabPath, Predicate<String> blockExists) {
+    if (!slabPath.endsWith(SLAB_SUFFIX) || slabPath.length() == SLAB_SUFFIX.length()) {
+      return Optional.empty();
+    }
+    String candidate =
+        slabPath.substring(0, slabPath.length() - SLAB_SUFFIX.length()) + STAIRS_SUFFIX;
+    return blockExists.test(candidate) ? Optional.of(candidate) : Optional.empty();
   }
 }

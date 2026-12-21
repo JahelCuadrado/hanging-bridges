@@ -22,15 +22,18 @@ import org.joml.Vector3f;
  * moved to the first end relative to the camera and the lines are written through {@link
  * SubmitNodeCollector#submitCustomGeometry} with {@link RenderTypes#linesTranslucent()}. Every row
  * of the deck follows the same curve, so each column is one box as wide as the deck: the box count
- * does not grow with the width. Cost: with no end marked, one boolean read per frame; with a plan,
- * at most 129 boxes of 12 lines from cached arrays, no allocation by this class (the two scratch
- * vectors are reused; vanilla copies the pose once per submit).
+ * does not grow with the width. An arch bridge adds one box per column for the fill between the
+ * arch and the deck; stairs are two boxes, the lower half and the raised back. Cost: with no end
+ * marked, one boolean read per frame; with a plan, at most 129 boxes of 12 lines (256 for an arch
+ * or a deck of stairs) from cached arrays, no allocation by this class (the two scratch vectors are
+ * reused; vanilla copies the pose once per submit).
  */
 final class PlanRenderer
     implements LevelRenderEvents.CollectSubmits, SubmitNodeCollector.CustomGeometryRenderer {
   private static final int END_COLOR = 0xE055FF55;
   private static final int SLAB_COLOR = 0xE0FFFFFF;
   private static final int FULL_BLOCK_COLOR = 0xE0FFD24D;
+  private static final int FILL_COLOR = 0xE07FB2FF;
   private static final int ARROW_COLOR = 0xFFFFE14D;
 
   /** Arrows start this far from the bottom piece and are this long, with heads this wide. */
@@ -90,39 +93,83 @@ final class PlanRenderer
     int stepX = session.stepX();
     int stepZ = session.stepZ();
     // Rows run sideways, to the right of start-to-end at (-stepZ, stepX): a column spans from its
-    // first row to its last.
+    // first row to its last, plus the rows a diagonal drifts across in that column.
     DeckWidth width = session.width();
-    int firstRowX = -stepZ * width.firstRow();
-    int firstRowZ = stepX * width.firstRow();
-    int lastRowX = -stepZ * width.lastRow();
-    int lastRowZ = stepX * width.lastRow();
+    int previousShift = 0;
     for (int column = 0; column < plan.columnCount(); column++) {
       int distance = column + 1;
+      int shift = session.sideShift(distance);
+      int firstRow = Math.min(previousShift, shift) + width.firstRow();
+      int lastRow = Math.max(previousShift, shift) + width.lastRow();
+      previousShift = shift;
+      int firstRowX = -stepZ * firstRow;
+      int firstRowZ = stepX * firstRow;
+      int lastRowX = -stepZ * lastRow;
+      int lastRowZ = stepX * lastRow;
       PieceKind piece = plan.piece(column);
       float surface = 1.0F + plan.surfaceHalfHeight(column) / HALF_BLOCKS_PER_BLOCK;
-      float thickness = piece == PieceKind.FULL_BLOCK ? BLOCK_THICKNESS : SLAB_THICKNESS;
+      boolean stairs = piece.isStairs();
+      float thickness = piece == PieceKind.FULL_BLOCK || stairs ? BLOCK_THICKNESS : SLAB_THICKNESS;
       int color = piece == PieceKind.FULL_BLOCK ? FULL_BLOCK_COLOR : SLAB_COLOR;
       int alongX = stepX * distance;
       int alongZ = stepZ * distance;
-      box(
-          pose,
-          buffer,
-          alongX + Math.min(firstRowX, lastRowX),
-          alongZ + Math.min(firstRowZ, lastRowZ),
-          alongX + Math.max(firstRowX, lastRowX),
-          alongZ + Math.max(firstRowZ, lastRowZ),
-          surface - thickness,
-          surface,
-          color);
+      int minX = alongX + Math.min(firstRowX, lastRowX);
+      int minZ = alongZ + Math.min(firstRowZ, lastRowZ);
+      int maxX = alongX + Math.max(firstRowX, lastRowX);
+      int maxZ = alongZ + Math.max(firstRowZ, lastRowZ);
+      if (stairs) {
+        // The lower step over the whole column, then the back: the half toward the side it
+        // rises to, up to the surface.
+        box(
+            pose,
+            buffer,
+            minX,
+            minZ,
+            maxX,
+            maxZ,
+            surface - thickness,
+            surface - SLAB_THICKNESS,
+            color);
+        int backward = piece == PieceKind.STAIRS_RISING_TO_END ? 1 : -1;
+        float halfX = stepX * backward * SLAB_THICKNESS;
+        float halfZ = stepZ * backward * SLAB_THICKNESS;
+        boxEdges(
+            pose,
+            buffer,
+            minX - OUTSET + Math.max(0.0F, halfX),
+            maxX + 1 + OUTSET + Math.min(0.0F, halfX),
+            surface - SLAB_THICKNESS - OUTSET,
+            surface + OUTSET,
+            minZ - OUTSET + Math.max(0.0F, halfZ),
+            maxZ + 1 + OUTSET + Math.min(0.0F, halfZ),
+            color);
+      } else {
+        box(pose, buffer, minX, minZ, maxX, maxZ, surface - thickness, surface, color);
+      }
+      if (plan.hasArch()) {
+        box(
+            pose,
+            buffer,
+            minX,
+            minZ,
+            maxX,
+            maxZ,
+            1.0F + plan.archBottomHalfHeight(column) / HALF_BLOCKS_PER_BLOCK,
+            surface - thickness,
+            FILL_COLOR);
+      }
     }
     int span = plan.span();
+    int endShift = session.sideShift(span);
+    int endX = stepX * span - stepZ * endShift;
+    int endZ = stepZ * span + stepX * endShift;
     box(
         pose,
         buffer,
-        stepX * span,
-        stepZ * span,
-        stepX * span,
-        stepZ * span,
+        endX,
+        endZ,
+        endX,
+        endZ,
         plan.heightDifference(),
         plan.heightDifference() + BLOCK_THICKNESS,
         END_COLOR);
@@ -133,26 +180,50 @@ final class PlanRenderer
 
   /**
    * Four arrows at the bottom of the deck while editing: up and down for its depth, and both ways
-   * along the bridge for its position.
+   * along the bridge for its position. On an arch they cross under its crown instead, since there
+   * they move the arch, not the deck.
    */
   private void editingArrows(
       PoseStack.Pose pose, VertexConsumer buffer, DeckPlan plan, int stepX, int stepZ) {
     int bottomColumn = plan.shape().bottomColumn();
+    int bottomShift = session.sideShift(bottomColumn);
+    float centerX = stepX * bottomColumn - stepZ * bottomShift + 0.5F;
+    float centerZ = stepZ * bottomColumn + stepX * bottomShift + 0.5F;
+    if (plan.hasArch()) {
+      float crown = 1.0F + plan.archBottomHalfHeight(bottomColumn - 1) / HALF_BLOCKS_PER_BLOCK;
+      float crossY = crown - 2.0F * ARROW_GAP - ARROW_LENGTH;
+      arrow(
+          pose, buffer, centerX, crossY + ARROW_GAP, centerZ, 0, 1, 0, ARROW_LENGTH, stepX, stepZ);
+      arrow(
+          pose, buffer, centerX, crossY - ARROW_GAP, centerZ, 0, -1, 0, ARROW_LENGTH, stepX, stepZ);
+      sideArrows(pose, buffer, centerX, crossY, centerZ, stepX, stepZ);
+      return;
+    }
     float surface = 1.0F + plan.surfaceHalfHeight(bottomColumn - 1) / HALF_BLOCKS_PER_BLOCK;
-    float centerX = stepX * bottomColumn + 0.5F;
-    float centerZ = stepZ * bottomColumn + 0.5F;
     float middleY = surface - SLAB_THICKNESS / 2.0F;
     float near = ARROW_GAP + SLAB_THICKNESS / 2.0F;
     float far = near + ARROW_LENGTH;
     arrow(pose, buffer, centerX, middleY + near, centerZ, 0, 1, 0, far - near, stepX, stepZ);
     arrow(pose, buffer, centerX, middleY - near, centerZ, 0, -1, 0, far - near, stepX, stepZ);
+    sideArrows(pose, buffer, centerX, surface + SIDE_ARROW_LIFT, centerZ, stepX, stepZ);
+  }
+
+  /** Two arrows at height {@code y}, both ways along the bridge from its column's middle. */
+  private void sideArrows(
+      PoseStack.Pose pose,
+      VertexConsumer buffer,
+      float centerX,
+      float y,
+      float centerZ,
+      int stepX,
+      int stepZ) {
     float sideNear = ARROW_GAP + 0.5F;
     for (int side = -1; side <= 1; side += 2) {
       arrow(
           pose,
           buffer,
           centerX + side * stepX * sideNear,
-          surface + SIDE_ARROW_LIFT,
+          y,
           centerZ + side * stepZ * sideNear,
           side * stepX,
           0,
@@ -204,12 +275,29 @@ final class PlanRenderer
       float bottom,
       float top,
       int color) {
-    float x0 = minX - OUTSET;
-    float x1 = maxX + 1 + OUTSET;
-    float y0 = bottom - OUTSET;
-    float y1 = top + OUTSET;
-    float z0 = minZ - OUTSET;
-    float z1 = maxZ + 1 + OUTSET;
+    boxEdges(
+        pose,
+        buffer,
+        minX - OUTSET,
+        maxX + 1 + OUTSET,
+        bottom - OUTSET,
+        top + OUTSET,
+        minZ - OUTSET,
+        maxZ + 1 + OUTSET,
+        color);
+  }
+
+  /** The twelve edges of the box between the given corners. */
+  private void boxEdges(
+      PoseStack.Pose pose,
+      VertexConsumer buffer,
+      float x0,
+      float x1,
+      float y0,
+      float y1,
+      float z0,
+      float z1,
+      int color) {
     // Four edges along X, four along Y, four along Z.
     line(pose, buffer, x0, y0, z0, x1, y0, z0, color);
     line(pose, buffer, x0, y1, z0, x1, y1, z0, color);

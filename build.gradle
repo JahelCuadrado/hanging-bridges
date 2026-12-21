@@ -49,12 +49,38 @@ loom.runs.matching { it.name == "clientGameTest" }.configureEach {
 	programArgs "--width", "427", "--height", "240"
 }
 
+// Dev-only demo recording (Modrinth/README GIFs), never part of `build` or the jar: with
+// recordDemoGifs, the client GameTest run only records (the other tests skip), in a bigger window
+// with Litematica loaded, one screenshot per frame; ffmpeg then makes the GIFs in docs/media.
+//   ./gradlew --no-daemon recordDemoGifs
+def recordingDemo = gradle.startParameter.taskNames.any { it.endsWith("recordDemoGifs") }
+def demoFramesDir = layout.buildDirectory.dir("demo-frames").get().asFile.absolutePath
+
+if (recordingDemo) {
+	loom.runs.matching { it.name == "clientGameTest" }.configureEach {
+		programArgs "--width", "960", "--height", "540"
+		vmArg "-Dhangingbridges.demoFramesDir=${demoFramesDir}"
+	}
+}
+
 tasks.named("runClientGameTest") {
 	def optionsFile = file("build/run/clientGameTest/options.txt")
+	def options = recordingDemo
+			? "soundCategory_master:0.0\nmaxFps:30\nrenderDistance:10\nlang:en_us\nguiScale:2\n"
+			: "soundCategory_master:0.0\nmaxFps:30\nrenderDistance:2\n"
 	doFirst {
 		optionsFile.parentFile.mkdirs()
-		optionsFile.text = "soundCategory_master:0.0\nmaxFps:30\nrenderDistance:2\n"
+		optionsFile.text = options
 	}
+}
+
+tasks.register("recordDemoGifs", Exec) {
+	description = "Records the demo GIFs (dev only)."
+	dependsOn "runClientGameTest"
+	def framesDir = demoFramesDir
+	def mediaDir = file("docs/media").absolutePath
+	def script = file("src/gametest/encode-demo-gifs.sh").absolutePath
+	commandLine "sh", script, framesDir, mediaDir
 }
 
 dependencies {
@@ -67,6 +93,11 @@ dependencies {
 	// written against; the dev run and tests never load them.
 	clientCompileOnly "maven.modrinth:litematica:${project.litematica_version}"
 	clientCompileOnly "maven.modrinth:malilib:${project.malilib_version}"
+	// The demo recording only (recordDemoGifs): never on the mod's own runs, tests or jar.
+	if (recordingDemo) {
+		gametestRuntimeOnly "maven.modrinth:litematica:${project.litematica_version}"
+		gametestRuntimeOnly "maven.modrinth:malilib:${project.malilib_version}"
+	}
 
 	testImplementation "net.fabricmc:fabric-loader-junit:${project.loader_version}"
 	testImplementation platform("org.junit:junit-bom:${project.junit_version}")

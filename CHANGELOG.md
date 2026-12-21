@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 (beta) — 2026-12-21
+
+- Three kinds of bridge: the edit panel's new "Type" button switches between a hanging deck, a
+  humpback that arches over the gap, and a stone-bridge arch: a deck on solid fill resting on an
+  arch, with its own "Curve" row to bend the deck up.
+- Diagonal bridges: mark the ends in any direction, not only along X or Z. The deck steps sideways
+  so every piece touches the next by a side, and you still walk straight across.
+- Stairs where it gets steep: bridges can now hang much deeper (and arches curve much more), with
+  stairs wherever slabs alone would make you jump.
+- "Remove bridge" button in the edit panel.
+
 ## 0.1.0 (beta) — 2026-12-13
 
 - Hold a wooden shovel to plan a rope bridge: mark its start and end, and see a ghost plan of its

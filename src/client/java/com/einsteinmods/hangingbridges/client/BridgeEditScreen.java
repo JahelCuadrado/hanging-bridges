@@ -1,9 +1,11 @@
 package com.einsteinmods.hangingbridges.client;
 
 import com.einsteinmods.hangingbridges.client.litematica.LitematicaBridge;
+import com.einsteinmods.hangingbridges.core.BridgeType;
 import com.einsteinmods.hangingbridges.core.DeckPlan;
 import com.einsteinmods.hangingbridges.core.DeckWidth;
 import com.einsteinmods.hangingbridges.core.PlanSession;
+import com.einsteinmods.hangingbridges.core.Reshape;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -27,9 +29,10 @@ import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The bridge's edit panel, opened by a right-click in modify mode: four arrows reshape the deck, −
- * / + add or remove rows on its left and on its right, a searchable list picks its block and, with
- * Litematica installed, one button saves it and places it there.
+ * The bridge's edit panel, opened by a right-click in modify mode: four arrows reshape the deck, on
+ * an arch − / + curve its deck up, − / + add or remove rows on its left and on its right, a
+ * searchable list picks its block, one button forgets the bridge and, with Litematica installed,
+ * one button saves it and places it there.
  *
  * <p>It neither pauses the game nor darkens or blurs the world ({@link #extractBackground} draws
  * only the panel's backdrop, instead of {@code Screen#extractBackground}'s blur and menu texture),
@@ -52,7 +55,9 @@ final class BridgeEditScreen extends Screen {
   private static final int ICON_SIZE = 16;
   private static final int TEXT_COLOR = 0xFFFFFFFF;
   private static final int PANEL_COLOR = 0xA0101010;
-  private static final int LIST_HEIGHT_MIN = ROW_HEIGHT * 2;
+
+  /** On a short screen the list may shrink to one row (it scrolls) so no button hides under it. */
+  private static final int LIST_HEIGHT_MIN = ROW_HEIGHT;
 
   /** One click moves the bottom half a block up or down, or one block along the bridge. */
   private static final int DEPTH_STEP_HALF_BLOCKS = 1;
@@ -70,11 +75,16 @@ final class BridgeEditScreen extends Screen {
   private @Nullable EditBox search;
   private @Nullable MaterialList materials;
   private @Nullable Button saveToLitematica;
+  private @Nullable Button raise;
+  private @Nullable Button lower;
   private Component leftRowsLabel = Component.empty();
   private Component rightRowsLabel = Component.empty();
+  private Component curveLabel = Component.empty();
+  private String query = "";
   private int panelLeft;
   private int leftRowsLabelY;
   private int rightRowsLabelY;
+  private int curveLabelY;
 
   BridgeEditScreen(PlanSession session, BridgeTool tool, LitematicaBridge litematica) {
     super(Component.translatable(PREFIX + "title"));
@@ -90,13 +100,27 @@ final class BridgeEditScreen extends Screen {
     int inner = PANEL_WIDTH - 2 * PADDING;
     int y = MARGIN + PADDING;
 
-    int arrowX = left + (inner - BUTTON_SIZE) / 2;
     int step = BUTTON_SIZE + GAP;
-    arrow("up", arrowX, y, () -> reshape(-DEPTH_STEP_HALF_BLOCKS, 0));
+    addRenderableWidget(
+        Button.builder(typeLabel(), this::nextType)
+            .bounds(left, y, inner, BUTTON_SIZE)
+            .tooltip(Tooltip.create(Component.translatable(PREFIX + "type.tooltip")))
+            .build());
+    y += step + GAP;
+
+    int arrowX = left + (inner - BUTTON_SIZE) / 2;
+    raise = arrow("up", arrowX, y, () -> reshape(-DEPTH_STEP_HALF_BLOCKS, 0));
     arrow("left", arrowX - step, y + step, () -> reshape(0, -ONE_BLOCK));
     arrow("right", arrowX + step, y + step, () -> reshape(0, ONE_BLOCK));
-    arrow("down", arrowX, y + 2 * step, () -> reshape(DEPTH_STEP_HALF_BLOCKS, 0));
+    lower = arrow("down", arrowX, y + 2 * step, () -> reshape(DEPTH_STEP_HALF_BLOCKS, 0));
+    updateDepthTooltips();
     y += 3 * step + GAP;
+
+    boolean arch = session.type() == BridgeType.ARCH;
+    if (arch) {
+      curveLabelY = curveButtons(left, inner, y);
+      y += step;
+    }
 
     leftRowsLabelY = rowButtons("left", left, inner, y, SCREEN_LEFT);
     y += step;
@@ -106,14 +130,22 @@ final class BridgeEditScreen extends Screen {
     EditBox searchBox =
         new EditBox(font, left, y, inner, BUTTON_SIZE, Component.translatable(PREFIX + "search"));
     searchBox.setHint(Component.translatable(PREFIX + "search"));
+    searchBox.setValue(query);
     searchBox.setResponder(this::filter);
     search = addRenderableWidget(searchBox);
     y += step + GAP;
 
     int bottom = height - MARGIN - PADDING;
+    // "Remove bridge" and "Done" share the last row, so the block list keeps its room.
+    int half = (inner - GAP) / 2;
+    addRenderableWidget(
+        Button.builder(Component.translatable(PREFIX + "remove"), button -> removeBridge())
+            .bounds(left, bottom - BUTTON_SIZE, half, BUTTON_SIZE)
+            .tooltip(Tooltip.create(Component.translatable(PREFIX + "remove.tooltip")))
+            .build());
     addRenderableWidget(
         Button.builder(Component.translatable(PREFIX + "done"), button -> onClose())
-            .bounds(left, bottom - BUTTON_SIZE, inner, BUTTON_SIZE)
+            .bounds(left + inner - half, bottom - BUTTON_SIZE, half, BUTTON_SIZE)
             .build());
     bottom -= step;
     if (litematica.available()) {
@@ -154,6 +186,9 @@ final class BridgeEditScreen extends Screen {
     int labelX = panelLeft + PANEL_WIDTH / 2;
     graphics.centeredText(font, leftRowsLabel, labelX, leftRowsLabelY, TEXT_COLOR);
     graphics.centeredText(font, rightRowsLabel, labelX, rightRowsLabelY, TEXT_COLOR);
+    if (session.type() == BridgeType.ARCH) {
+      graphics.centeredText(font, curveLabel, labelX, curveLabelY, TEXT_COLOR);
+    }
   }
 
   @Override
@@ -198,16 +233,99 @@ final class BridgeEditScreen extends Screen {
     return false;
   }
 
-  private void arrow(String name, int x, int y, Runnable action) {
-    addRenderableWidget(
+  private Button arrow(String name, int x, int y, Runnable action) {
+    return addRenderableWidget(
         Button.builder(Component.translatable(PREFIX + "arrow." + name), button -> action.run())
             .bounds(x, y, BUTTON_SIZE, BUTTON_SIZE)
             .tooltip(Tooltip.create(Component.translatable(PREFIX + "arrow." + name + ".tooltip")))
             .build());
   }
 
+  /** On an arch ↑ and ↓ move only the arch's feet, not the deck: their help says so. */
+  private void updateDepthTooltips() {
+    String suffix = session.type() == BridgeType.ARCH ? ".tooltip.arch" : ".tooltip";
+    if (raise != null) {
+      raise.setTooltip(Tooltip.create(Component.translatable(PREFIX + "arrow.up" + suffix)));
+    }
+    if (lower != null) {
+      lower.setTooltip(Tooltip.create(Component.translatable(PREFIX + "arrow.down" + suffix)));
+    }
+  }
+
+  private Component typeLabel() {
+    return Component.translatable(
+        PREFIX + "type",
+        Component.translatable(PREFIX + "type." + session.type().name().toLowerCase(Locale.ROOT)));
+  }
+
+  /** Rebuilds the panel: only an arch has the curve row. */
+  private void nextType(Button button) {
+    session.setType(session.type().next());
+    rebuildWidgets();
+  }
+
+  /**
+   * Adds the arch's − / + pair that curves its deck up, apart from its feet.
+   *
+   * @return where its label goes, between the two buttons
+   */
+  private int curveButtons(int left, int inner, int y) {
+    addRenderableWidget(
+        Button.builder(Component.literal("−"), button -> curve(-DEPTH_STEP_HALF_BLOCKS))
+            .bounds(left, y, BUTTON_SIZE, BUTTON_SIZE)
+            .tooltip(Tooltip.create(Component.translatable(PREFIX + "curve.less")))
+            .build());
+    addRenderableWidget(
+        Button.builder(Component.literal("+"), button -> curve(DEPTH_STEP_HALF_BLOCKS))
+            .bounds(left + inner - BUTTON_SIZE, y, BUTTON_SIZE, BUTTON_SIZE)
+            .tooltip(Tooltip.create(Component.translatable(PREFIX + "curve.more")))
+            .build());
+    refreshCurve();
+    return y + (BUTTON_SIZE - font.lineHeight) / 2 + 1;
+  }
+
+  private void curve(int halfBlocks) {
+    boolean hadStairs = deckHasStairs();
+    Reshape result = session.adjustDeckRise(halfBlocks);
+    LocalPlayer player = minecraft.player;
+    if (result == Reshape.NEEDS_STAIRS && player != null) {
+      player.sendOverlayMessage(Component.translatable(MESSAGE_PREFIX + "no_stairs"));
+    }
+    if (deckHasStairs() != hadStairs) {
+      filter(query);
+    }
+    refreshCurve();
+  }
+
+  /** Labels the curve in half blocks, the unit of one click. */
+  private void refreshCurve() {
+    DeckPlan plan = session.plan();
+    int rise = plan == null ? 0 : plan.shape().deckRiseHalfBlocks();
+    curveLabel = Component.translatable(PREFIX + "curve", rise);
+  }
+
+  /** Forgets both ends so the plan stops showing, then closes the panel. */
+  private void removeBridge() {
+    session.clear();
+    LocalPlayer player = minecraft.player;
+    if (player != null) {
+      player.sendOverlayMessage(Component.translatable(MESSAGE_PREFIX + "cleared"));
+    }
+    onClose();
+  }
+
   private void reshape(int depthHalfBlocks, int screenSideways) {
+    boolean hadStairs = deckHasStairs();
     tool.reshape(minecraft, depthHalfBlocks, screenSideways);
+    if (deckHasStairs() != hadStairs) {
+      // Stairs came or went: the materials without them leave or return to the list.
+      filter(query);
+    }
+  }
+
+  private boolean deckHasStairs() {
+    DeckPlan plan = session.plan();
+    return plan != null && plan.hasStairs();
   }
 
   /**
@@ -244,17 +362,20 @@ final class BridgeEditScreen extends Screen {
     rightRowsLabel = Component.translatable(PREFIX + "rows.right", screenRightRows);
   }
 
-  private void filter(String query) {
+  private void filter(String text) {
+    query = text;
     MaterialList list = materials;
     if (list == null) {
       return;
     }
-    String lowerCase = query.trim().toLowerCase(Locale.ROOT);
+    String lowerCase = text.trim().toLowerCase(Locale.ROOT);
     String chosen = session.materialSlabId();
+    // A deck with stairs only offers materials that have them (user's choice, 2026-12-18).
+    boolean needsStairs = deckHasStairs();
     List<MaterialEntry> shown = new ArrayList<>();
     @Nullable MaterialEntry selected = null;
     for (DeckMaterial material : DeckMaterials.all()) {
-      if (material.matches(lowerCase)) {
+      if (material.matches(lowerCase) && (!needsStairs || material.hasStairs())) {
         MaterialEntry entry = new MaterialEntry(material, list);
         shown.add(entry);
         if (material.slabId().toString().equals(chosen)) {
@@ -352,7 +473,7 @@ final class BridgeEditScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
       list.setSelected(this);
-      session.setMaterialSlabId(material.slabId().toString());
+      session.setMaterial(material.slabId().toString(), material.hasStairs());
       return super.mouseClicked(event, doubleClick);
     }
 

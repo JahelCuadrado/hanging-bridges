@@ -20,11 +20,13 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
 
 /**
  * The whole player flow with the wooden shovel and the real inputs (right-click, Ctrl + scroll,
@@ -45,7 +47,7 @@ public final class BridgeWalkthroughClientGameTest implements FabricClientGameTe
   private static final int SETTLE_TICKS = 15;
 
   /** More ↓ clicks than this bridge can take before it would need a jump. */
-  private static final int DEPTH_PRESSES = 8;
+  private static final int DEPTH_PRESSES = 16;
 
   private static final int BOTTOM_PRESSES = 2;
   private static final int WIDER_CLICKS = 2;
@@ -62,6 +64,9 @@ public final class BridgeWalkthroughClientGameTest implements FabricClientGameTe
 
   @Override
   public void runTest(ClientGameTestContext context) {
+    if (DemoGifsClientGameTest.recording()) {
+      return;
+    }
     context.getInput().resizeWindow(SCREENSHOT_WIDTH, SCREENSHOT_HEIGHT);
     KeyMapping clear = bind(context, "key.hangingbridges.clear", InputConstants.KEY_K);
 
@@ -151,6 +156,7 @@ public final class BridgeWalkthroughClientGameTest implements FabricClientGameTe
                 + deepest);
       }
       expectWalkable(context);
+      buildStairsAndCheckTheirBacks(context, server);
       for (int click = initial.depthHalfBlocks(); click < deepest.depthHalfBlocks(); click++) {
         clickButton(context, "↑");
       }
@@ -275,19 +281,87 @@ public final class BridgeWalkthroughClientGameTest implements FabricClientGameTe
     server.runCommand("fill 1 -62 -6 " + (FAR_BANK_X - 1) + " -61 6 minecraft:water");
   }
 
-  private static void rightClick(ClientGameTestContext context) {
+  static void rightClick(ClientGameTestContext context) {
     context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
     context.waitTicks(SETTLE_TICKS);
   }
 
-  private static void ctrlScroll(ClientGameTestContext context, double amount) {
+  static void ctrlScroll(ClientGameTestContext context, double amount) {
     context.getInput().holdKey(InputConstants.KEY_LCONTROL);
     context.getInput().scroll(amount);
     context.getInput().releaseKey(InputConstants.KEY_LCONTROL);
     context.waitTick();
   }
 
-  private static void expectWalkable(ClientGameTestContext context) {
+  /**
+   * Places the deepest deck (steeper than slabs walk, so it has stairs) as {@code BridgeBlocks}
+   * makes it, checks every stair's back faces the side a block higher, takes a picture and removes
+   * it again.
+   */
+  private static void buildStairsAndCheckTheirBacks(
+      ClientGameTestContext context, TestServerContext server) {
+    BridgeBlocks blocks =
+        context.computeOnClient(
+            minecraft -> {
+              PlanSession session = HangingBridgesClient.session();
+              DeckPlan plan = session.plan();
+              if (plan == null || !plan.hasStairs()) {
+                throw new AssertionError("the deepest deck should need stairs: " + plan);
+              }
+              for (BridgeBlocks.PlacedBlock placed : BridgeBlocks.of(session, plan).blocks()) {
+                if (placed.state().getBlock() instanceof StairBlock) {
+                  expectBackFacesTheHigherSide(session, plan, placed);
+                }
+              }
+              return BridgeBlocks.of(session, plan);
+            });
+    server.runOnServer(
+        minecraftServer -> {
+          for (BridgeBlocks.PlacedBlock placed : blocks.blocks()) {
+            minecraftServer.overworld().setBlockAndUpdate(placed.pos(), placed.state());
+          }
+        });
+    context.waitTicks(SETTLE_TICKS);
+    context.takeScreenshot("tool-5b-stairs-built");
+    server.runOnServer(
+        minecraftServer -> {
+          for (BridgeBlocks.PlacedBlock placed : blocks.blocks()) {
+            minecraftServer
+                .overworld()
+                .setBlockAndUpdate(placed.pos(), Blocks.AIR.defaultBlockState());
+          }
+        });
+  }
+
+  /** The column behind a stair's front (opposite its {@code FACING}) is one block lower. */
+  private static void expectBackFacesTheHigherSide(
+      PlanSession session, DeckPlan plan, BridgeBlocks.PlacedBlock placed) {
+    // Along the longer axis: a diagonal deck drifts sideways but its columns step along it.
+    int distance =
+        (placed.pos().getX() - session.startX()) * session.stepX()
+            + (placed.pos().getZ() - session.startZ()) * session.stepZ();
+    Direction back = placed.state().getValue(StairBlock.FACING);
+    boolean backTowardEnd =
+        back.getStepX() == session.stepX() && back.getStepZ() == session.stepZ();
+    int front = backTowardEnd ? distance - 1 : distance + 1;
+    int frontSurface =
+        front == 0
+            ? 0
+            : front == plan.span()
+                ? 2 * plan.heightDifference()
+                : plan.surfaceHalfHeight(front - 1);
+    if (frontSurface != plan.surfaceHalfHeight(distance - 1) - 2) {
+      throw new AssertionError(
+          "stairs at "
+              + placed.pos()
+              + " face "
+              + back
+              + " but their front is not a block lower: "
+              + plan);
+    }
+  }
+
+  static void expectWalkable(ClientGameTestContext context) {
     context.runOnClient(
         minecraft -> {
           DeckPlan plan = HangingBridgesClient.session().plan();
@@ -297,7 +371,7 @@ public final class BridgeWalkthroughClientGameTest implements FabricClientGameTe
         });
   }
 
-  private static DeckShape shape(ClientGameTestContext context) {
+  static DeckShape shape(ClientGameTestContext context) {
     return context.computeOnClient(
         minecraft -> {
           DeckPlan plan = HangingBridgesClient.session().plan();
@@ -309,16 +383,16 @@ public final class BridgeWalkthroughClientGameTest implements FabricClientGameTe
   }
 
   /** Left-clicks the panel's button labelled {@code label}. */
-  private static void clickButton(ClientGameTestContext context, String label) {
+  static void clickButton(ClientGameTestContext context, String label) {
     clickAt(context, minecraft -> center(button(minecraft, label)));
   }
 
-  private static void clickAt(ClientGameTestContext context, GuiPoint point) {
+  static void clickAt(ClientGameTestContext context, GuiPoint point) {
     clickAt(context, point, InputConstants.MOUSE_BUTTON_LEFT);
   }
 
   /** Moves the cursor to a point in GUI pixels and clicks there, as a player's mouse would. */
-  private static void clickAt(ClientGameTestContext context, GuiPoint point, int mouseButton) {
+  static void clickAt(ClientGameTestContext context, GuiPoint point, int mouseButton) {
     double[] window =
         context.computeOnClient(
             minecraft -> {
@@ -333,17 +407,17 @@ public final class BridgeWalkthroughClientGameTest implements FabricClientGameTe
     context.waitTick();
   }
 
-  private interface GuiPoint {
+  interface GuiPoint {
     int[] at(Minecraft minecraft);
   }
 
-  private static int[] center(AbstractWidget widget) {
+  static int[] center(AbstractWidget widget) {
     return new int[] {
       widget.getX() + widget.getWidth() / 2, widget.getY() + widget.getHeight() / 2
     };
   }
 
-  private static AbstractWidget button(Minecraft minecraft, String label) {
+  static AbstractWidget button(Minecraft minecraft, String label) {
     for (GuiEventListener child : openScreen(minecraft).children()) {
       if (child instanceof AbstractWidget widget && widget.getMessage().getString().equals(label)) {
         return widget;
@@ -352,7 +426,7 @@ public final class BridgeWalkthroughClientGameTest implements FabricClientGameTe
     throw new AssertionError("no button labelled " + label);
   }
 
-  private static <T> T widget(Minecraft minecraft, Class<T> type) {
+  static <T> T widget(Minecraft minecraft, Class<T> type) {
     for (GuiEventListener child : openScreen(minecraft).children()) {
       if (type.isInstance(child)) {
         return type.cast(child);
@@ -369,11 +443,11 @@ public final class BridgeWalkthroughClientGameTest implements FabricClientGameTe
     return screen;
   }
 
-  private interface SessionCheck {
+  interface SessionCheck {
     boolean holds(PlanSession session);
   }
 
-  private static void expect(ClientGameTestContext context, String what, SessionCheck check) {
+  static void expect(ClientGameTestContext context, String what, SessionCheck check) {
     context.runOnClient(
         minecraft -> {
           if (!check.holds(HangingBridgesClient.session())) {

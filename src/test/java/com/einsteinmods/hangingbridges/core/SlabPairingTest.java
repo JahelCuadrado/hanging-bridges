@@ -65,4 +65,15 @@ class SlabPairingTest {
     }
     return pairs;
   }
+
+  @Test
+  void stairsSwapTheSlabSuffix() {
+    Set<String> blocks = Set.of("oak_stairs", "stone_brick_stairs");
+    assertEquals(Optional.of("oak_stairs"), SlabPairing.stairsFor("oak_slab", blocks::contains));
+    assertEquals(
+        Optional.of("stone_brick_stairs"),
+        SlabPairing.stairsFor("stone_brick_slab", blocks::contains));
+    assertFalse(SlabPairing.stairsFor("smooth_stone_slab", blocks::contains).isPresent());
+    assertFalse(SlabPairing.stairsFor("oak_stairs", blocks::contains).isPresent());
+  }
 }

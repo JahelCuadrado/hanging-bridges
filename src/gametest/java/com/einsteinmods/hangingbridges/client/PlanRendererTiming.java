@@ -1,5 +1,6 @@
 package com.einsteinmods.hangingbridges.client;
 
+import com.einsteinmods.hangingbridges.core.BridgeType;
 import com.einsteinmods.hangingbridges.core.DeckPlanner;
 import com.einsteinmods.hangingbridges.core.EndsCheck;
 import com.einsteinmods.hangingbridges.core.PlanSession;
@@ -9,9 +10,9 @@ import java.lang.management.ManagementFactory;
 
 /**
  * Dev-only timing of {@link PlanRenderer#render} on the largest plan (a {@link EndsCheck#MAX_SPAN}
- * block bridge) at a given deck width, writing into a vertex sink that discards everything: the
- * mod's own per-frame cost, without vanilla's buffer upload. Also counts the bytes allocated on
- * this thread while drawing.
+ * block bridge) of a given type and deck width, writing into a vertex sink that discards
+ * everything: the mod's own per-frame cost, without vanilla's buffer upload. Also counts the bytes
+ * allocated on this thread while drawing.
  */
 public final class PlanRendererTiming {
   private static final int WARM_UP_FRAMES = 20_000;
@@ -22,8 +23,9 @@ public final class PlanRendererTiming {
   /** Nanoseconds and bytes allocated per frame, averaged over the measured frames. */
   public record Result(double nanosPerFrame, double bytesPerFrame, int verticesPerFrame) {}
 
-  public static Result measureLargestPlan(int deckWidth) {
+  public static Result measureLargestPlan(int deckWidth, BridgeType type) {
     PlanSession session = new PlanSession();
+    session.setType(type);
     session.widenRight(deckWidth - 1);
     session.markStart(0, 64, 0);
     session.markEnd(EndsCheck.MAX_SPAN, 64 - EndsCheck.MAX_HEIGHT_DIFFERENCE / 2, 0);

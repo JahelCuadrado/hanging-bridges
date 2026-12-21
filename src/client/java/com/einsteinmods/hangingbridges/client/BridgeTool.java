@@ -4,6 +4,7 @@ import com.einsteinmods.hangingbridges.client.litematica.LitematicaBridge;
 import com.einsteinmods.hangingbridges.core.DeckPlan;
 import com.einsteinmods.hangingbridges.core.EndsCheck;
 import com.einsteinmods.hangingbridges.core.PlanSession;
+import com.einsteinmods.hangingbridges.core.Reshape;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -97,16 +98,21 @@ public final class BridgeTool {
   }
 
   /**
-   * The edit panel's arrows: a negative depth raises the bottom, a positive one lowers it; sideways
-   * moves it toward that side of the screen.
+   * The edit panel's arrows: a negative depth raises the deck's middle, a positive one lowers it
+   * (for a humpback, raising it means a higher peak); sideways moves that middle point toward that
+   * side of the screen. A change that would need stairs the material lacks says so.
    */
   void reshape(Minecraft minecraft, int depthHalfBlocks, int screenSideways) {
-    if (depthHalfBlocks != 0) {
-      session.adjustDepth(depthHalfBlocks);
-    }
     LocalPlayer player = minecraft.player;
+    Reshape result = Reshape.TAKEN;
+    if (depthHalfBlocks != 0) {
+      result = session.adjustDepth(depthHalfBlocks * session.type().heightSign());
+    }
     if (screenSideways != 0 && player != null) {
-      session.moveBottom(screenSideways * alongBridgeToTheRight(player));
+      result = session.moveBottom(screenSideways * alongBridgeToTheRight(player));
+    }
+    if (result == Reshape.NEEDS_STAIRS && player != null) {
+      player.sendOverlayMessage(Component.translatable(MESSAGE_PREFIX + "no_stairs"));
     }
   }
 

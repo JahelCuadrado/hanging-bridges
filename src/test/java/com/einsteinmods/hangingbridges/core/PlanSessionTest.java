@@ -2,6 +2,7 @@ package com.einsteinmods.hangingbridges.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -35,7 +36,7 @@ class PlanSessionTest {
   void endThatDoesNotFitIsNotTaken() {
     PlanSession session = new PlanSession();
     session.markStart(0, 64, 0);
-    assertEquals(EndsCheck.NOT_ALIGNED, session.markEnd(5, 64, 5));
+    assertEquals(EndsCheck.TOO_SHORT, session.markEnd(1, 64, 1));
     assertNull(session.plan());
     assertEquals(EndsCheck.VALID, session.markEnd(5, 64, 0));
     assertNotNull(session.plan());
@@ -50,7 +51,7 @@ class PlanSessionTest {
     assertEquals(14, session.plan().span());
     assertEquals(-2, session.plan().heightDifference());
 
-    assertEquals(EndsCheck.NOT_ALIGNED, session.markStart(0, 64, 3));
+    assertEquals(EndsCheck.TOO_LONG, session.markStart(-200, 64, 3));
     assertNull(session.plan());
     assertEquals(EndsCheck.VALID, session.markStart(0, 64, 0));
     assertNull(session.plan(), "the dropped end stays dropped");
@@ -59,19 +60,19 @@ class PlanSessionTest {
   @Test
   void depthAndBottomChangeWithinTheirLimitsAndOnlyWithAPlan() {
     PlanSession session = new PlanSession();
-    assertFalse(session.adjustDepth(1));
-    assertFalse(session.moveBottom(1));
+    assertEquals(Reshape.NO_PLAN, session.adjustDepth(1));
+    assertEquals(Reshape.NO_PLAN, session.moveBottom(1));
     session.markStart(0, 64, 0);
     session.markEnd(0, 64, 24);
     DeckShape initial = session.plan().shape();
 
-    assertTrue(session.adjustDepth(-1));
+    assertEquals(Reshape.TAKEN, session.adjustDepth(-1));
     assertEquals(initial.depthHalfBlocks() - 1, session.plan().shape().depthHalfBlocks());
     assertEquals(initial.bottomColumn(), session.plan().shape().bottomColumn());
     session.adjustDepth(-1000);
     assertEquals(0, session.plan().shape().depthHalfBlocks());
 
-    assertTrue(session.moveBottom(3));
+    assertEquals(Reshape.TAKEN, session.moveBottom(3));
     assertEquals(initial.bottomColumn() + 3, session.plan().shape().bottomColumn());
     session.moveBottom(-1000);
     assertEquals(1, session.plan().shape().bottomColumn());
@@ -86,7 +87,7 @@ class PlanSessionTest {
     session.markEnd(24, 64, 0);
     DeckShape initial = session.plan().shape();
     for (int click = 0; click < DeckPlanner.MAX_DEPTH_HALF_BLOCKS; click++) {
-      assertTrue(session.adjustDepth(1));
+      assertNotEquals(Reshape.NO_PLAN, session.adjustDepth(1));
       assertEquals(0, session.plan().jumpCount(), session.plan().toString());
     }
     int deepest = session.plan().shape().depthHalfBlocks();
@@ -98,8 +99,33 @@ class PlanSessionTest {
   }
 
   @Test
-  void levelDeckSinksToAlmostAQuarterOfItsSpan() {
+  void levelDeckSinksOnlyAsFarAsItStaysCurved() {
+    // A 48-block deck hangs from two 24-block halves: fully curved down to a slope of half a block
+    // per block at the ends on slabs (6 blocks deep), a whole block with stairs (12 blocks).
+    assertEquals(12, deepestLevelDeck(false));
+    assertEquals(24, deepestLevelDeck(true));
+  }
+
+  @Test
+  void reshapingNeverTurnsTheDeckIntoStraightRamps() {
     PlanSession session = new PlanSession();
+    session.markStart(0, 64, 0);
+    session.markEnd(40, 66, 0);
+    for (int press = 0; press < 3 * DeckPlanner.MAX_DEPTH_HALF_BLOCKS; press++) {
+      session.adjustDepth(1);
+      session.moveBottom(press % 7 == 0 ? -3 : 1);
+      DeckPlan plan = session.plan();
+      assertEquals(
+          0.0,
+          DeckPlanner.straightLength(40, 2, plan.shape(), BridgeType.HANGING, true),
+          1e-6,
+          plan.toString());
+    }
+  }
+
+  private static int deepestLevelDeck(boolean stairs) {
+    PlanSession session = new PlanSession();
+    session.setMaterial(stairs ? "minecraft:oak_slab" : "minecraft:smooth_stone_slab", stairs);
     session.markStart(0, 64, 0);
     session.markEnd(48, 64, 0);
     session.moveBottom(24 - session.plan().shape().bottomColumn());
@@ -107,9 +133,7 @@ class PlanSessionTest {
       session.adjustDepth(1);
       assertEquals(0, session.plan().jumpCount(), session.plan().toString());
     }
-    // Half parabolas alone stopped at 7 blocks; straight walkable sides around a curved bottom
-    // reach 10.5 (a sharp V would reach 12).
-    assertEquals(21, session.plan().shape().depthHalfBlocks(), session.plan().toString());
+    return session.plan().shape().depthHalfBlocks();
   }
 
   @Test
@@ -148,7 +172,7 @@ class PlanSessionTest {
     session.widenLeft(2);
     session.widenRight(1);
     session.widenLeft(-1);
-    session.setMaterialSlabId("minecraft:spruce_slab");
+    session.setMaterial("minecraft:spruce_slab", true);
     session.markStart(0, 64, 0);
     session.markEnd(6, 64, 0);
     session.clear();
@@ -165,5 +189,47 @@ class PlanSessionTest {
     assertFalse(session.hasStart());
     assertNull(session.plan());
     assertEquals(EndsCheck.NO_START, session.markEnd(6, 64, 0));
+  }
+
+  @Test
+  void diagonalDeckStepsAlongTheLongerAxisAndDriftsSideways() {
+    PlanSession session = new PlanSession();
+    session.markStart(0, 64, 0);
+    assertEquals(EndsCheck.VALID, session.markEnd(3, 64, -12));
+    assertEquals(12, session.plan().span());
+    assertEquals(0, session.stepX());
+    assertEquals(-1, session.stepZ());
+    // Heading north, the right-hand side is east: the end is 3 rows to the right.
+    assertEquals(3, session.sideShift(12));
+  }
+
+  @Test
+  void diagonalDeckIsJoinedBySidesFromEndToEndAtAnyAngle() {
+    int[][] ends = {{12, 0}, {12, 5}, {9, 9}, {-9, 9}, {4, -17}, {-30, -11}, {2, 2}, {-1, 6}};
+    for (int[] end : ends) {
+      PlanSession session = new PlanSession();
+      session.markStart(0, 64, 0);
+      assertEquals(EndsCheck.VALID, session.markEnd(end[0], 64, end[1]));
+      DeckPlan plan = session.plan();
+      assertEquals(Math.max(Math.abs(end[0]), Math.abs(end[1])), plan.span());
+      String label = end[0] + "," + end[1];
+      // Walk the deck as a player would: start block, every column, end block. Each column is a
+      // straight run of cells across; the next one must share a row with it, one block ahead.
+      int previousFirst = 0;
+      int previousLast = 0;
+      for (int distance = 1; distance <= plan.span(); distance++) {
+        int from = session.sideShift(distance - 1);
+        int to = session.sideShift(distance);
+        int first = distance == plan.span() ? to : Math.min(from, to);
+        int last = distance == plan.span() ? to : Math.max(from, to);
+        assertTrue(first <= previousLast && last >= previousFirst, label + " @" + distance);
+        previousFirst = first;
+        previousLast = last;
+      }
+      int endX = session.stepX() * plan.span() - session.stepZ() * session.sideShift(plan.span());
+      int endZ = session.stepZ() * plan.span() + session.stepX() * session.sideShift(plan.span());
+      assertEquals(end[0], endX, label);
+      assertEquals(end[1], endZ, label);
+    }
   }
 }

@@ -34,6 +34,9 @@ public final class ShowcaseImageClientGameTest implements FabricClientGameTest {
 
   @Override
   public void runTest(ClientGameTestContext context) {
+    if (DemoGifsClientGameTest.recording()) {
+      return;
+    }
     context.getInput().resizeWindow(IMAGE_WIDTH, IMAGE_HEIGHT);
     // Before the world exists, so the integrated server sends that far too.
     context.runOnClient(
