@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 (beta) — 2026-12-23
+
+- Fixed: the game closed when a bridge was on screen with the "Improved Transparency" video setting
+  on (the highest graphics preset turns it on).
+
 ## 0.2.0 (beta) — 2026-12-21
 
 - Three kinds of bridge: the edit panel's new "Type" button switches between a hanging deck, a

@@ -156,6 +156,12 @@ public final class GhostPlanClientGameTest implements FabricClientGameTest {
           });
       context.waitTicks(RENDER_TICKS);
       context.takeScreenshot("hanging-bridges-ghost-plan-arch");
+
+      // With "Improved Transparency" vanilla throws on a line type without OIT pipelines.
+      context.runOnClient(minecraft -> minecraft.options.improvedTransparency().set(true));
+      context.waitTicks(RENDER_TICKS);
+      context.takeScreenshot("hanging-bridges-ghost-plan-improved-transparency");
+      context.runOnClient(minecraft -> minecraft.options.improvedTransparency().set(false));
       // The session outlives this test: leave the default type for the others.
       context.runOnClient(minecraft -> HangingBridgesClient.session().setType(BridgeType.HANGING));
 

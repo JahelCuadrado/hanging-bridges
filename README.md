@@ -83,7 +83,7 @@ While the shovel is in hand its right-click (making paths) does nothing; left-cl
 - Languages: English and Español (España).
 
 ## Requirements
-Minecraft 26.3 · Fabric Loader 0.19.5+ · Fabric API · Java 25. Litematica optional.
+Minecraft 26.3 or 26.4 · Fabric Loader 0.19.5+ (0.20.1+ on 26.4) · Fabric API · Java 25. Litematica optional.
 
 ## Limits
 - Up to 128 blocks long (measured straight across, diagonals too) and 64 blocks of height between
