@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1+26.4 (beta) — 2026-12-23
+
+- Runs on Minecraft 26.4, with the same features as 0.2.1 for 26.3.
+- The block list includes the new 26.4 slabs: calcite, polished calcite, polished calcite bricks,
+  snow bricks and packed ice bricks.
+- Fixed: the game closed when a bridge was on screen with the "Improved Transparency" video setting
+  on (the highest graphics preset turns it on).
+
 ## 0.2.0 (beta) — 2026-12-21
 
 - Three kinds of bridge: the edit panel's new "Type" button switches between a hanging deck, a

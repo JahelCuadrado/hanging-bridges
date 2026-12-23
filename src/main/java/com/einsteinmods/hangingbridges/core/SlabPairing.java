@@ -4,7 +4,7 @@ import java.util.Optional;
 import java.util.function.Predicate;
 
 /**
- * Finds the full block a slab is cut from, by id: the game keeps no link between them (in 26.3
+ * Finds the full block a slab is cut from, by id: the game keeps no link between them (in 26.4
  * {@code Blocks#registerSlab} only copies the base block's properties) and a client on a server
  * receives no recipes. Every vanilla slab but the petrified oak one follows one of four patterns
  * once {@code _slab} is dropped: wood takes {@code _planks} ({@code oak_slab}), most keep the stem
@@ -44,7 +44,7 @@ public final class SlabPairing {
 
   /**
    * The stairs' path for a slab's path: every vanilla slab with stairs of the same material names
-   * them by swapping {@code _slab} for {@code _stairs} (26.3: all but the cut sandstone, cut red
+   * them by swapping {@code _slab} for {@code _stairs} (26.4: all but the cut sandstone, cut red
    * sandstone, smooth stone and petrified oak slabs, which have none).
    *
    * @return the stairs' path, or empty when the id does not end in {@code _slab} or no such block

@@ -557,7 +557,7 @@ public final class DemoGifsClientGameTest implements FabricClientGameTest {
     if (screen != null) {
       for (GuiEventListener child : screen.children()) {
         if (child instanceof AbstractWidget widget
-            && widget.visible
+            && widget.isVisible()
             && widget.getMessage().getString().equals(label)) {
           found.add(widget);
         }
@@ -574,11 +574,13 @@ public final class DemoGifsClientGameTest implements FabricClientGameTest {
   }
 
   /** The recorded pointer: an arrow at the mouse, over everything the screen drew. */
-  private static void drawCursor(
-      Screen screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+  private static void drawCursor(Screen screen, GuiGraphicsExtractor graphics) {
     if (!cursorShown) {
       return;
     }
+    Minecraft client = Minecraft.getInstance();
+    int mouseX = (int) client.mouseHandler.getScaledXPos(client.getWindow());
+    int mouseY = (int) client.mouseHandler.getScaledYPos(client.getWindow());
     graphics.nextStratum();
     for (int row = 0; row < CURSOR_ROWS.length; row++) {
       String pixels = CURSOR_ROWS[row];

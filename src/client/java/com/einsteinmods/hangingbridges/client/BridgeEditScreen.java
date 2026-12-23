@@ -174,15 +174,13 @@ final class BridgeEditScreen extends Screen {
 
   /** Only a translucent backdrop behind the panel: no blur, no darkening of the world. */
   @Override
-  public void extractBackground(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+  public void extractBackground(GuiGraphicsExtractor graphics) {
     graphics.fill(panelLeft, MARGIN, panelLeft + PANEL_WIDTH, height - MARGIN, PANEL_COLOR);
   }
 
   @Override
-  public void extractRenderState(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-    super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+  public void extractRenderState(GuiGraphicsExtractor graphics) {
+    super.extractRenderState(graphics);
     int labelX = panelLeft + PANEL_WIDTH / 2;
     graphics.centeredText(font, leftRowsLabel, labelX, leftRowsLabelY, TEXT_COLOR);
     graphics.centeredText(font, rightRowsLabel, labelX, rightRowsLabelY, TEXT_COLOR);
@@ -406,7 +404,7 @@ final class BridgeEditScreen extends Screen {
         player.sendOverlayMessage(Component.translatable(MESSAGE_PREFIX + "litematica.disabled"));
         Button button = saveToLitematica;
         if (button != null) {
-          button.visible = false;
+          button.setVisible(false);
         }
       }
     }
@@ -460,8 +458,7 @@ final class BridgeEditScreen extends Screen {
     }
 
     @Override
-    public void extractContent(
-        GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float partialTick) {
+    public void extractContent(GuiGraphicsExtractor graphics, boolean hovered) {
       int x = getContentX();
       int y = getContentY();
       graphics.item(slabIcon, x, y);

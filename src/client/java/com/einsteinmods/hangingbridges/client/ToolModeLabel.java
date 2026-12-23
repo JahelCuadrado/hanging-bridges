@@ -3,7 +3,6 @@ package com.einsteinmods.hangingbridges.client;
 import java.util.List;
 import java.util.Locale;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -56,7 +55,7 @@ final class ToolModeLabel implements HudElement {
   }
 
   @Override
-  public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
+  public void extractRenderState(GuiGraphicsExtractor graphics) {
     ToolMode current = tool.mode();
     if (current == ToolMode.OFF) {
       return;

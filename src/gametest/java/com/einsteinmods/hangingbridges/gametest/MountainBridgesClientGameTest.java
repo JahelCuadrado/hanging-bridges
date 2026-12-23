@@ -398,7 +398,7 @@ public final class MountainBridgesClientGameTest implements FabricClientGameTest
     for (int i = 0; i < cells; i++) {
       for (int j = 0; j < cells; j++) {
         heights[i][j] =
-            generator.getBaseHeight(
+            generator.getFirstFreeHeight(
                     toBlock(i), toBlock(j), Heightmap.Types.OCEAN_FLOOR_WG, level, random)
                 - 1;
       }
@@ -565,7 +565,7 @@ public final class MountainBridgesClientGameTest implements FabricClientGameTest
 
   private static int terrain(
       ChunkGenerator generator, RandomState random, ServerLevel level, double x, double z) {
-    return generator.getBaseHeight(
+    return generator.getFirstFreeHeight(
         (int) Math.floor(x), (int) Math.floor(z), Heightmap.Types.WORLD_SURFACE_WG, level, random);
   }
 }

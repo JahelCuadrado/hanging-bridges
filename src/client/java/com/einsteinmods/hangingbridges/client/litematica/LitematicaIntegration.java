@@ -15,7 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The bridge to Litematica 0.29.1 (MaLiLib 0.30.2): the only class of the mod that imports
+ * The bridge to Litematica 0.30.0 (MaLiLib 0.31.0): the only class of the mod that imports
  * Litematica types, created by {@link LitematicaBridge#create} only after Fabric reports Litematica
  * loaded.
  *

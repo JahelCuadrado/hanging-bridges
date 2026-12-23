@@ -15,8 +15,8 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class SlabPairingTest {
-  /** Every vanilla slab of 26.3 and its block, from the decompiled sources. */
-  private static final Path VANILLA_SLABS = Path.of("src/test/resources/vanilla-slabs-26.3.txt");
+  /** Every vanilla slab of 26.4 and its block, from the decompiled sources. */
+  private static final Path VANILLA_SLABS = Path.of("src/test/resources/vanilla-slabs-26.4.txt");
 
   /** A vanilla block named like the stem of a slab cut from another block (bamboo_slab: planks). */
   private static final Set<String> MISLEADING_BLOCKS = Set.of("bamboo");
@@ -32,7 +32,7 @@ class SlabPairingTest {
           SlabPairing.fullBlockFor(pair.getKey(), blocks::contains),
           pair.getKey());
     }
-    assertEquals(100, pairs.size(), "26.3 has 100 slabs besides the petrified oak one");
+    assertEquals(105, pairs.size(), "26.4 has 105 slabs besides the petrified oak one");
   }
 
   @Test

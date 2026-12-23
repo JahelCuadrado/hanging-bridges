@@ -6,10 +6,11 @@ import com.einsteinmods.hangingbridges.core.PieceKind;
 import com.einsteinmods.hangingbridges.core.PlanSession;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
@@ -20,13 +21,14 @@ import org.joml.Vector3f;
  *
  * <p>Submitted like vanilla's block outline ({@code LevelRenderer#submitBlockOutline}): the pose is
  * moved to the first end relative to the camera and the lines are written through {@link
- * SubmitNodeCollector#submitCustomGeometry} with {@link RenderTypes#linesTranslucent()}. Every row
- * of the deck follows the same curve, so each column is one box as wide as the deck: the box count
- * does not grow with the width. An arch bridge adds one box per column for the fill between the
- * arch and the deck; stairs are two boxes, the lower half and the raised back. Cost: with no end
- * marked, one boolean read per frame; with a plan, at most 129 boxes of 12 lines (256 for an arch
- * or a deck of stairs) from cached arrays, no allocation by this class (the two scratch vectors are
- * reused; vanilla copies the pose once per submit).
+ * SubmitNodeCollector#submitCustomGeometry} with {@link RenderTypes#linesTranslucent()}, or its
+ * variant without depth write under improved transparency. Every row of the deck follows the same
+ * curve, so each column is one box as wide as the deck: the box count does not grow with the width.
+ * An arch bridge adds one box per column for the fill between the arch and the deck; stairs are two
+ * boxes, the lower half and the raised back. Cost: with no end marked, one boolean read per frame;
+ * with a plan, at most 129 boxes of 12 lines (256 for an arch or a deck of stairs) from cached
+ * arrays, no allocation by this class (the two scratch vectors are reused; vanilla copies the pose
+ * once per submit).
  */
 final class PlanRenderer
     implements LevelRenderEvents.CollectSubmits, SubmitNodeCollector.CustomGeometryRenderer {
@@ -65,7 +67,7 @@ final class PlanRenderer
   }
 
   @Override
-  public void collectSubmits(LevelRenderContext context) {
+  public void collectSubmits(LevelSubmitContext context) {
     if (!session.hasStart()) {
       return;
     }
@@ -76,9 +78,12 @@ final class PlanRenderer
     poseStack.pushPose();
     poseStack.translate(
         session.startX() - camera.x, session.startY() - camera.y, session.startZ() - camera.z);
-    context
-        .submitNodeCollector()
-        .submitCustomGeometry(poseStack, RenderTypes.linesTranslucent(), this);
+    // Vanilla's own choice: with improved transparency on, drawing linesTranslucent() throws.
+    RenderType lines =
+        context.gameRenderer().useImprovedTransparency()
+            ? RenderTypes.linesTranslucentNoDepthWrite()
+            : RenderTypes.linesTranslucent();
+    context.submitNodeCollector().submitCustomGeometry(poseStack, lines, this);
     poseStack.popPose();
   }
 

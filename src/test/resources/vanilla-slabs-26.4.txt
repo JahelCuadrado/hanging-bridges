@@ -1,4 +1,4 @@
-# Every vanilla slab of Minecraft 26.3 and the block it is cut from (Blocks#registerSlab and the
+# Every vanilla slab of Minecraft 26.4 and the block it is cut from (Blocks#registerSlab and the
 # colour and copper collections), extracted from the decompiled sources. slab<space>block
 resin_brick_slab resin_bricks
 prismarine_slab prismarine
@@ -56,6 +56,11 @@ sulfur_brick_slab sulfur_bricks
 cinnabar_slab cinnabar
 polished_cinnabar_slab polished_cinnabar
 cinnabar_brick_slab cinnabar_bricks
+calcite_slab calcite
+polished_calcite_slab polished_calcite
+polished_calcite_brick_slab polished_calcite_bricks
+snow_brick_slab snow_bricks
+packed_ice_brick_slab packed_ice_bricks
 cobbled_deepslate_slab cobbled_deepslate
 polished_deepslate_slab polished_deepslate
 deepslate_tile_slab deepslate_tiles

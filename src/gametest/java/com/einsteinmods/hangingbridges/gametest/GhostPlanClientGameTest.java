@@ -36,8 +36,8 @@ public final class GhostPlanClientGameTest implements FabricClientGameTest {
   /** A wide deck, to show the drawing does not grow with the width. */
   private static final int WIDE_DECK = 64;
 
-  /** 26.3 slabs that pair with a full block: all 101 but the petrified oak one. */
-  private static final int VANILLA_MATERIALS = 100;
+  /** 26.4 slabs that pair with a full block: all 106 but the petrified oak one. */
+  private static final int VANILLA_MATERIALS = 105;
 
   private static final List<String> VANILLA_UNPAIRED = List.of("minecraft:petrified_oak_slab");
 
@@ -156,6 +156,12 @@ public final class GhostPlanClientGameTest implements FabricClientGameTest {
           });
       context.waitTicks(RENDER_TICKS);
       context.takeScreenshot("hanging-bridges-ghost-plan-arch");
+
+      // With "Improved Transparency" vanilla throws on a line type without OIT pipelines.
+      context.runOnClient(minecraft -> minecraft.options.improvedTransparency().set(true));
+      context.waitTicks(RENDER_TICKS);
+      context.takeScreenshot("hanging-bridges-ghost-plan-improved-transparency");
+      context.runOnClient(minecraft -> minecraft.options.improvedTransparency().set(false));
       // The session outlives this test: leave the default type for the others.
       context.runOnClient(minecraft -> HangingBridgesClient.session().setType(BridgeType.HANGING));
 
